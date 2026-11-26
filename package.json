@@ -1,0 +1,50 @@
+{
+  "name": "payment-orchestrator",
+  "version": "1.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "Abhishek",
+  "type": "module",
+  "main": "src/api/app.ts",
+  "scripts": {
+    "api": "tsx watch --env-file=.env src/entrypoints/api.ts",
+    "relay": "tsx watch --env-file=.env src/entrypoints/relay.ts",
+    "ledger": "tsx watch --env-file=.env src/entrypoints/ledger.ts",
+    "webhooks": "tsx watch --env-file=.env src/entrypoints/webhooks.ts",
+    "reconciler": "tsx watch --env-file=.env src/entrypoints/reconciler.ts",
+    "check": "tsx --env-file=.env scripts/checkConnections.ts",
+    "topics": "tsx --env-file=.env scripts/createTopics.ts",
+    "fake-merchant": "tsx scripts/fakeMerchantServer.ts",
+    "db:emit": "prisma contract emit",
+    "db:init": "prisma db init",
+    "db:migrate": "prisma db migrate",
+    "db:plan": "prisma migration plan",
+    "db:update": "prisma db update",
+    "db:verify": "prisma db verify",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "contract:emit": "prisma contract emit"
+  },
+  "dependencies": {
+    "@prisma/orm-postgres": "^8.0.0-rc.25",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "ioredis": "^6.1.0",
+    "kafkajs": "^2.2.4",
+    "node-cron": "^4.6.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "razorpay": "^2.9.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@prisma/cli-engine": "^0.10.4",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "prisma": "^8.0.0-rc.36",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

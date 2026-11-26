@@ -1,0 +1,160 @@
+// use prisma-8
+enum ProviderName {
+  @@type("pg/text@1")
+  razorpay = "razorpay"
+  stripe = "stripe"
+}
+
+enum PaymentStatus {
+  @@type("pg/text@1")
+  created = "created"
+  authorized = "authorized"
+  captured = "captured"
+  failed = "failed"
+  refunded = "refunded"
+}
+
+enum IdempotencyStatus {
+  @@type("pg/text@1")
+  in_progress = "in_progress"
+  completed = "completed"
+}
+
+enum LedgerEntryType {
+  @@type("pg/text@1")
+  charge = "charge"
+  refund = "refund"
+}
+
+enum WebhookDeliveryState {
+  @@type("pg/text@1")
+  pending = "pending"
+  delivered = "delivered"
+  retrying = "retrying"
+  failed = "failed"
+}
+
+model Merchant {
+  id                String            @id
+  name              String
+  apiKeyHash        String            @unique @map("api_key_hash")
+  webhookUrl        String?           @map("webhook_url")
+  webhookSecretEnc  String?           @map("webhook_secret_enc")
+  webhookDataKeyEnc String?           @map("webhook_data_key_enc")
+  createdAt         DateTime          @default(now()) @map("created_at")
+
+  providerConfigs   ProviderConfig[]
+  payments          Payment[]
+  idempotencyKeys   IdempotencyKey[]
+  webhookDeliveries WebhookDelivery[]
+
+  @@map("merchants")
+}
+
+model ProviderConfig {
+  id             String       @id
+  merchantId     String       @map("merchant_id")
+  merchant       Merchant     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  provider       ProviderName
+  credentialsEnc String       @map("credentials_enc")
+  dataKeyEnc     String       @map("data_key_enc")
+  keyHint        String       @map("key_hint")
+  priority       Int
+  isActive       Boolean      @map("is_active")
+
+  @@unique([merchantId, provider])
+  @@map("provider_configs")
+}
+
+model Payment {
+  id                String                           @id
+  merchantId        String                           @map("merchant_id")
+  merchant          Merchant                         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  amount            BigInt
+  currency          String(storage: char, length: 3)
+  status            PaymentStatus
+  provider          ProviderName?
+  providerPaymentId String?                          @map("provider_payment_id")
+  metadata          Json(storage: jsonb)
+  version           Int                              @default(0)
+  createdAt         DateTime                         @default(now()) @map("created_at")
+  updatedAt         DateTime                         @default(now()) @onUpdate(now()) @map("updated_at")
+
+  ledgerEntries     LedgerEntry[]
+
+  @@index([merchantId])
+  @@index([status])
+  @@map("payments")
+}
+
+model IdempotencyKey {
+  merchantId   String                @map("merchant_id")
+  merchant     Merchant              @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  key          String
+  requestHash  String                @map("request_hash")
+  status       IdempotencyStatus
+  responseCode Int?                  @map("response_code")
+  responseBody Json(storage: jsonb)? @map("response_body")
+  createdAt    DateTime              @default(now()) @map("created_at")
+
+  @@id([merchantId, key])
+  @@map("idempotency_keys")
+}
+
+model Outbox {
+  id          BigInt               @id @default(autoincrement())
+  eventId     String               @unique @map("event_id")
+  aggregateId String               @map("aggregate_id")
+  eventType   String               @map("event_type")
+  payload     Json(storage: jsonb)
+  published   Boolean              @default(false)
+  createdAt   DateTime             @default(now()) @map("created_at")
+
+  @@index([aggregateId])
+  @@index([published, id])
+  @@map("outbox")
+}
+
+model LedgerEntry {
+  id         BigInt                           @id @default(autoincrement())
+  eventId    String                           @unique @map("event_id")
+  paymentId  String                           @map("payment_id")
+  payment    Payment                          @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  merchantId String                           @map("merchant_id")
+  merchant   Merchant                         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  type       LedgerEntryType
+  amount     BigInt
+  currency   String(storage: char, length: 3)
+  createdAt  DateTime                         @default(now()) @map("created_at")
+
+  @@map("ledger_entries")
+}
+
+model WebhookDelivery {
+  id             String               @id
+  eventId        String               @map("event_id")
+  merchantId     String               @map("merchant_id")
+  merchant       Merchant             @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  payload        Json(storage: jsonb)
+  attempt        Int
+  lastStatusCode Int?                 @map("last_status_code")
+  lastError      String?              @map("last_error")
+  state          WebhookDeliveryState
+  nextRetryAt    DateTime?            @map("next_retry_at")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([eventId, merchantId])
+  @@index([state, nextRetryAt])
+  @@map("webhook_deliveries")
+}
+
+model ProviderWebhookEvent {
+  provider        ProviderName         @map("provider")
+  providerEventId String               @map("provider_event_id")
+  payload         Json(storage: jsonb)
+  receivedAt      DateTime             @default(now()) @map("received_at")
+
+  @@id([provider, providerEventId])
+  @@map("provider_webhook_events")
+}

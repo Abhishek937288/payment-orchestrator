@@ -1,0 +1,1443 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.idempotency_keys",
+    "label": "Create table \"idempotency_keys\"",
+    "summary": "Creates table \"idempotency_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "idempotency_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"idempotency_keys\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idempotency_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"idempotency_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"idempotency_keys\"",
+        "sql": "CREATE TABLE \"public\".\"idempotency_keys\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"key\" text NOT NULL,\n  \"merchant_id\" text NOT NULL,\n  \"request_hash\" text NOT NULL,\n  \"response_body\" jsonb,\n  \"response_code\" int4,\n  \"status\" text NOT NULL,\n  PRIMARY KEY (\"merchant_id\", \"key\"),\n  CONSTRAINT \"idempotency_keys_status_check_d625c9f0\" CHECK (\"status\" IN ('in_progress', 'completed'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"idempotency_keys\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"idempotency_keys\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"idempotency_keys\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ledger_entries",
+    "label": "Create table \"ledger_entries\"",
+    "summary": "Creates table \"ledger_entries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger_entries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ledger_entries\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_entries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ledger_entries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ledger_entries\"",
+        "sql": "CREATE TABLE \"public\".\"ledger_entries\" (\n  \"amount\" int8 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"currency\" character(3) NOT NULL,\n  \"event_id\" text NOT NULL,\n  \"id\" BIGSERIAL NOT NULL,\n  \"merchant_id\" text NOT NULL,\n  \"payment_id\" text NOT NULL,\n  \"type\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ledger_entries_type_check_451bee1c\" CHECK (\"type\" IN ('charge', 'refund'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ledger_entries\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_entries\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ledger_entries\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.merchants",
+    "label": "Create table \"merchants\"",
+    "summary": "Creates table \"merchants\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "merchants"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"merchants\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"merchants\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"merchants\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"merchants\"",
+        "sql": "CREATE TABLE \"public\".\"merchants\" (\n  \"api_key_hash\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"webhook_data_key_enc\" text,\n  \"webhook_secret_enc\" text,\n  \"webhook_url\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"merchants\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"merchants\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"merchants\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.outbox",
+    "label": "Create table \"outbox\"",
+    "summary": "Creates table \"outbox\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "outbox"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"outbox\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"outbox\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"outbox\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"outbox\"",
+        "sql": "CREATE TABLE \"public\".\"outbox\" (\n  \"aggregate_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"event_id\" text NOT NULL,\n  \"event_type\" text NOT NULL,\n  \"id\" BIGSERIAL NOT NULL,\n  \"payload\" jsonb NOT NULL,\n  \"published\" bool DEFAULT false NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"outbox\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"outbox\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"outbox\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.payments",
+    "label": "Create table \"payments\"",
+    "summary": "Creates table \"payments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "payments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"payments\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"payments\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"payments\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"payments\"",
+        "sql": "CREATE TABLE \"public\".\"payments\" (\n  \"amount\" int8 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"currency\" character(3) NOT NULL,\n  \"id\" text NOT NULL,\n  \"merchant_id\" text NOT NULL,\n  \"metadata\" jsonb NOT NULL,\n  \"provider\" text,\n  \"provider_payment_id\" text,\n  \"status\" text NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"version\" int4 DEFAULT 0 NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"payments_provider_check_77faa4a3\" CHECK (\"provider\" IN ('razorpay', 'stripe')),\n  CONSTRAINT \"payments_status_check_96c5ba66\" CHECK (\"status\" IN ('created', 'authorized', 'captured', 'failed', 'refunded'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"payments\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"payments\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"payments\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.provider_configs",
+    "label": "Create table \"provider_configs\"",
+    "summary": "Creates table \"provider_configs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "provider_configs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"provider_configs\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"provider_configs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"provider_configs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"provider_configs\"",
+        "sql": "CREATE TABLE \"public\".\"provider_configs\" (\n  \"credentials_enc\" text NOT NULL,\n  \"data_key_enc\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"is_active\" bool NOT NULL,\n  \"key_hint\" text NOT NULL,\n  \"merchant_id\" text NOT NULL,\n  \"priority\" int4 NOT NULL,\n  \"provider\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"provider_configs_provider_check_77faa4a3\" CHECK (\"provider\" IN ('razorpay', 'stripe'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"provider_configs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"provider_configs\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"provider_configs\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.provider_webhook_events",
+    "label": "Create table \"provider_webhook_events\"",
+    "summary": "Creates table \"provider_webhook_events\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "provider_webhook_events"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"provider_webhook_events\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"provider_webhook_events\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"provider_webhook_events\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"provider_webhook_events\"",
+        "sql": "CREATE TABLE \"public\".\"provider_webhook_events\" (\n  \"payload\" jsonb NOT NULL,\n  \"provider\" text NOT NULL,\n  \"provider_event_id\" text NOT NULL,\n  \"received_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"provider\", \"provider_event_id\"),\n  CONSTRAINT \"provider_webhook_events_provider_check_77faa4a3\" CHECK (\"provider\" IN ('razorpay', 'stripe'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"provider_webhook_events\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"provider_webhook_events\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"provider_webhook_events\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.webhook_deliveries",
+    "label": "Create table \"webhook_deliveries\"",
+    "summary": "Creates table \"webhook_deliveries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "webhook_deliveries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"webhook_deliveries\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"webhook_deliveries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"webhook_deliveries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"webhook_deliveries\"",
+        "sql": "CREATE TABLE \"public\".\"webhook_deliveries\" (\n  \"attempt\" int4 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"event_id\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"last_error\" text,\n  \"last_status_code\" int4,\n  \"merchant_id\" text NOT NULL,\n  \"next_retry_at\" timestamptz(3),\n  \"payload\" jsonb NOT NULL,\n  \"state\" text NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"webhook_deliveries_state_check_566e136e\" CHECK (\"state\" IN ('pending', 'delivered', 'retrying', 'failed'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"webhook_deliveries\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"webhook_deliveries\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"webhook_deliveries\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.ledger_entries.ledger_entries_event_id_key",
+    "label": "Add unique constraint on \"ledger_entries\" (event_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ledger_entries_event_id_key",
+        "table": "ledger_entries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_entries_event_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_entries_event_id_key",
+          "public",
+          "\"public\".\"ledger_entries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_entries_event_id_key\" on \"ledger_entries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ledger_entries_event_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_entries\" ADD CONSTRAINT \"ledger_entries_event_id_key\" UNIQUE (\"event_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"ledger_entries_event_id_key\" exists on (event_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "ledger_entries_event_id_key",
+          "public",
+          "\"public\".\"ledger_entries\"",
+          "u",
+          "[\"event_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.merchants.merchants_api_key_hash_key",
+    "label": "Add unique constraint on \"merchants\" (api_key_hash)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "merchants_api_key_hash_key",
+        "table": "merchants"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"merchants_api_key_hash_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "merchants_api_key_hash_key",
+          "public",
+          "\"public\".\"merchants\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"merchants_api_key_hash_key\" on \"merchants\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"merchants_api_key_hash_key\"",
+        "sql": "ALTER TABLE \"public\".\"merchants\" ADD CONSTRAINT \"merchants_api_key_hash_key\" UNIQUE (\"api_key_hash\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"merchants_api_key_hash_key\" exists on (api_key_hash)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "merchants_api_key_hash_key",
+          "public",
+          "\"public\".\"merchants\"",
+          "u",
+          "[\"api_key_hash\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.outbox.outbox_event_id_key",
+    "label": "Add unique constraint on \"outbox\" (event_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "outbox_event_id_key",
+        "table": "outbox"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"outbox_event_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "outbox_event_id_key",
+          "public",
+          "\"public\".\"outbox\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"outbox_event_id_key\" on \"outbox\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"outbox_event_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"outbox\" ADD CONSTRAINT \"outbox_event_id_key\" UNIQUE (\"event_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"outbox_event_id_key\" exists on (event_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "outbox_event_id_key",
+          "public",
+          "\"public\".\"outbox\"",
+          "u",
+          "[\"event_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.provider_configs.provider_configs_merchant_id_provider_key",
+    "label": "Add unique constraint on \"provider_configs\" (merchant_id, provider)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "provider_configs_merchant_id_provider_key",
+        "table": "provider_configs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"provider_configs_merchant_id_provider_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "provider_configs_merchant_id_provider_key",
+          "public",
+          "\"public\".\"provider_configs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"provider_configs_merchant_id_provider_key\" on \"provider_configs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"provider_configs_merchant_id_provider_key\"",
+        "sql": "ALTER TABLE \"public\".\"provider_configs\" ADD CONSTRAINT \"provider_configs_merchant_id_provider_key\" UNIQUE (\"merchant_id\", \"provider\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"provider_configs_merchant_id_provider_key\" exists on (merchant_id, provider)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "provider_configs_merchant_id_provider_key",
+          "public",
+          "\"public\".\"provider_configs\"",
+          "u",
+          "[\"merchant_id\",\"provider\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.webhook_deliveries.webhook_deliveries_event_id_merchant_id_key",
+    "label": "Add unique constraint on \"webhook_deliveries\" (event_id, merchant_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "webhook_deliveries_event_id_merchant_id_key",
+        "table": "webhook_deliveries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"webhook_deliveries_event_id_merchant_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "webhook_deliveries_event_id_merchant_id_key",
+          "public",
+          "\"public\".\"webhook_deliveries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"webhook_deliveries_event_id_merchant_id_key\" on \"webhook_deliveries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"webhook_deliveries_event_id_merchant_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"webhook_deliveries\" ADD CONSTRAINT \"webhook_deliveries_event_id_merchant_id_key\" UNIQUE (\"event_id\", \"merchant_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"webhook_deliveries_event_id_merchant_id_key\" exists on (event_id, merchant_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "webhook_deliveries_event_id_merchant_id_key",
+          "public",
+          "\"public\".\"webhook_deliveries\"",
+          "u",
+          "[\"event_id\",\"merchant_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.idempotency_keys.idempotency_keys_merchant_id_idx_92be5ce7",
+    "label": "Create index \"idempotency_keys_merchant_id_idx_92be5ce7\" on \"idempotency_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "idempotency_keys_merchant_id_idx_92be5ce7",
+        "table": "idempotency_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"idempotency_keys_merchant_id_idx_92be5ce7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idempotency_keys_merchant_id_idx_92be5ce7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"idempotency_keys_merchant_id_idx_92be5ce7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"idempotency_keys_merchant_id_idx_92be5ce7\"",
+        "sql": "CREATE INDEX \"idempotency_keys_merchant_id_idx_92be5ce7\" ON \"public\".\"idempotency_keys\" (\"merchant_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"idempotency_keys_merchant_id_idx_92be5ce7\" exists on \"idempotency_keys\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"idempotency_keys_merchant_id_idx_92be5ce7\"",
+          "i",
+          "I",
+          "\"public\".\"idempotency_keys\"",
+          "btree",
+          "[\"merchant_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ledger_entries.ledger_entries_merchant_id_idx_92be5ce7",
+    "label": "Create index \"ledger_entries_merchant_id_idx_92be5ce7\" on \"ledger_entries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_entries_merchant_id_idx_92be5ce7",
+        "table": "ledger_entries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_entries_merchant_id_idx_92be5ce7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_entries_merchant_id_idx_92be5ce7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_entries_merchant_id_idx_92be5ce7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ledger_entries_merchant_id_idx_92be5ce7\"",
+        "sql": "CREATE INDEX \"ledger_entries_merchant_id_idx_92be5ce7\" ON \"public\".\"ledger_entries\" (\"merchant_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_entries_merchant_id_idx_92be5ce7\" exists on \"ledger_entries\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_entries_merchant_id_idx_92be5ce7\"",
+          "i",
+          "I",
+          "\"public\".\"ledger_entries\"",
+          "btree",
+          "[\"merchant_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ledger_entries.ledger_entries_payment_id_idx_7931cf41",
+    "label": "Create index \"ledger_entries_payment_id_idx_7931cf41\" on \"ledger_entries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_entries_payment_id_idx_7931cf41",
+        "table": "ledger_entries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_entries_payment_id_idx_7931cf41\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_entries_payment_id_idx_7931cf41\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_entries_payment_id_idx_7931cf41\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ledger_entries_payment_id_idx_7931cf41\"",
+        "sql": "CREATE INDEX \"ledger_entries_payment_id_idx_7931cf41\" ON \"public\".\"ledger_entries\" (\"payment_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_entries_payment_id_idx_7931cf41\" exists on \"ledger_entries\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_entries_payment_id_idx_7931cf41\"",
+          "i",
+          "I",
+          "\"public\".\"ledger_entries\"",
+          "btree",
+          "[\"payment_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.outbox.outbox_aggregate_id_idx_e07a2b46",
+    "label": "Create index \"outbox_aggregate_id_idx_e07a2b46\" on \"outbox\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "outbox_aggregate_id_idx_e07a2b46",
+        "table": "outbox"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"outbox_aggregate_id_idx_e07a2b46\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"outbox_aggregate_id_idx_e07a2b46\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"outbox_aggregate_id_idx_e07a2b46\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"outbox_aggregate_id_idx_e07a2b46\"",
+        "sql": "CREATE INDEX \"outbox_aggregate_id_idx_e07a2b46\" ON \"public\".\"outbox\" (\"aggregate_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"outbox_aggregate_id_idx_e07a2b46\" exists on \"outbox\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"outbox_aggregate_id_idx_e07a2b46\"",
+          "i",
+          "I",
+          "\"public\".\"outbox\"",
+          "btree",
+          "[\"aggregate_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.outbox.outbox_published_id_idx_015420df",
+    "label": "Create index \"outbox_published_id_idx_015420df\" on \"outbox\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "outbox_published_id_idx_015420df",
+        "table": "outbox"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"outbox_published_id_idx_015420df\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"outbox_published_id_idx_015420df\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"outbox_published_id_idx_015420df\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"outbox_published_id_idx_015420df\"",
+        "sql": "CREATE INDEX \"outbox_published_id_idx_015420df\" ON \"public\".\"outbox\" (\"published\", \"id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"outbox_published_id_idx_015420df\" exists on \"outbox\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"outbox_published_id_idx_015420df\"",
+          "i",
+          "I",
+          "\"public\".\"outbox\"",
+          "btree",
+          "[\"published\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.payments.payments_merchant_id_idx_92be5ce7",
+    "label": "Create index \"payments_merchant_id_idx_92be5ce7\" on \"payments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "payments_merchant_id_idx_92be5ce7",
+        "table": "payments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"payments_merchant_id_idx_92be5ce7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"payments_merchant_id_idx_92be5ce7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"payments_merchant_id_idx_92be5ce7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"payments_merchant_id_idx_92be5ce7\"",
+        "sql": "CREATE INDEX \"payments_merchant_id_idx_92be5ce7\" ON \"public\".\"payments\" (\"merchant_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"payments_merchant_id_idx_92be5ce7\" exists on \"payments\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"payments_merchant_id_idx_92be5ce7\"",
+          "i",
+          "I",
+          "\"public\".\"payments\"",
+          "btree",
+          "[\"merchant_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.payments.payments_status_idx_e98638ab",
+    "label": "Create index \"payments_status_idx_e98638ab\" on \"payments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "payments_status_idx_e98638ab",
+        "table": "payments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"payments_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"payments_status_idx_e98638ab\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"payments_status_idx_e98638ab\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"payments_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"payments_status_idx_e98638ab\" ON \"public\".\"payments\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"payments_status_idx_e98638ab\" exists on \"payments\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"payments_status_idx_e98638ab\"",
+          "i",
+          "I",
+          "\"public\".\"payments\"",
+          "btree",
+          "[\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.provider_configs.provider_configs_merchant_id_idx_92be5ce7",
+    "label": "Create index \"provider_configs_merchant_id_idx_92be5ce7\" on \"provider_configs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "provider_configs_merchant_id_idx_92be5ce7",
+        "table": "provider_configs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"provider_configs_merchant_id_idx_92be5ce7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"provider_configs_merchant_id_idx_92be5ce7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"provider_configs_merchant_id_idx_92be5ce7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"provider_configs_merchant_id_idx_92be5ce7\"",
+        "sql": "CREATE INDEX \"provider_configs_merchant_id_idx_92be5ce7\" ON \"public\".\"provider_configs\" (\"merchant_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"provider_configs_merchant_id_idx_92be5ce7\" exists on \"provider_configs\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"provider_configs_merchant_id_idx_92be5ce7\"",
+          "i",
+          "I",
+          "\"public\".\"provider_configs\"",
+          "btree",
+          "[\"merchant_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.webhook_deliveries.webhook_deliveries_merchant_id_idx_92be5ce7",
+    "label": "Create index \"webhook_deliveries_merchant_id_idx_92be5ce7\" on \"webhook_deliveries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "webhook_deliveries_merchant_id_idx_92be5ce7",
+        "table": "webhook_deliveries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"webhook_deliveries_merchant_id_idx_92be5ce7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"webhook_deliveries_merchant_id_idx_92be5ce7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"webhook_deliveries_merchant_id_idx_92be5ce7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"webhook_deliveries_merchant_id_idx_92be5ce7\"",
+        "sql": "CREATE INDEX \"webhook_deliveries_merchant_id_idx_92be5ce7\" ON \"public\".\"webhook_deliveries\" (\"merchant_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"webhook_deliveries_merchant_id_idx_92be5ce7\" exists on \"webhook_deliveries\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"webhook_deliveries_merchant_id_idx_92be5ce7\"",
+          "i",
+          "I",
+          "\"public\".\"webhook_deliveries\"",
+          "btree",
+          "[\"merchant_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.webhook_deliveries.webhook_deliveries_state_next_retry_at_idx_236923e4",
+    "label": "Create index \"webhook_deliveries_state_next_retry_at_idx_236923e4\" on \"webhook_deliveries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "webhook_deliveries_state_next_retry_at_idx_236923e4",
+        "table": "webhook_deliveries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"webhook_deliveries_state_next_retry_at_idx_236923e4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"webhook_deliveries_state_next_retry_at_idx_236923e4\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"webhook_deliveries_state_next_retry_at_idx_236923e4\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"webhook_deliveries_state_next_retry_at_idx_236923e4\"",
+        "sql": "CREATE INDEX \"webhook_deliveries_state_next_retry_at_idx_236923e4\" ON \"public\".\"webhook_deliveries\" (\"state\", \"next_retry_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"webhook_deliveries_state_next_retry_at_idx_236923e4\" exists on \"webhook_deliveries\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"webhook_deliveries_state_next_retry_at_idx_236923e4\"",
+          "i",
+          "I",
+          "\"public\".\"webhook_deliveries\"",
+          "btree",
+          "[\"state\",\"next_retry_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.idempotency_keys.idempotency_keys_merchant_id_fkey",
+    "label": "Add foreign key \"idempotency_keys_merchant_id_fkey\" on \"idempotency_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "idempotency_keys_merchant_id_fkey",
+        "table": "idempotency_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"idempotency_keys_merchant_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "idempotency_keys_merchant_id_fkey",
+          "public",
+          "\"public\".\"idempotency_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"idempotency_keys_merchant_id_fkey\" on \"idempotency_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"idempotency_keys_merchant_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"idempotency_keys\"\nADD CONSTRAINT \"idempotency_keys_merchant_id_fkey\"\nFOREIGN KEY (\"merchant_id\")\nREFERENCES \"public\".\"merchants\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"idempotency_keys_merchant_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "idempotency_keys_merchant_id_fkey",
+          "public",
+          "\"public\".\"idempotency_keys\"",
+          "f",
+          "[\"merchant_id\"]",
+          "\"public\".\"merchants\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ledger_entries.ledger_entries_payment_id_fkey",
+    "label": "Add foreign key \"ledger_entries_payment_id_fkey\" on \"ledger_entries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_entries_payment_id_fkey",
+        "table": "ledger_entries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ledger_entries_payment_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_entries_payment_id_fkey",
+          "public",
+          "\"public\".\"ledger_entries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ledger_entries_payment_id_fkey\" on \"ledger_entries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ledger_entries_payment_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_entries\"\nADD CONSTRAINT \"ledger_entries_payment_id_fkey\"\nFOREIGN KEY (\"payment_id\")\nREFERENCES \"public\".\"payments\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ledger_entries_payment_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ledger_entries_payment_id_fkey",
+          "public",
+          "\"public\".\"ledger_entries\"",
+          "f",
+          "[\"payment_id\"]",
+          "\"public\".\"payments\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ledger_entries.ledger_entries_merchant_id_fkey",
+    "label": "Add foreign key \"ledger_entries_merchant_id_fkey\" on \"ledger_entries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_entries_merchant_id_fkey",
+        "table": "ledger_entries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ledger_entries_merchant_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_entries_merchant_id_fkey",
+          "public",
+          "\"public\".\"ledger_entries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ledger_entries_merchant_id_fkey\" on \"ledger_entries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ledger_entries_merchant_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_entries\"\nADD CONSTRAINT \"ledger_entries_merchant_id_fkey\"\nFOREIGN KEY (\"merchant_id\")\nREFERENCES \"public\".\"merchants\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ledger_entries_merchant_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ledger_entries_merchant_id_fkey",
+          "public",
+          "\"public\".\"ledger_entries\"",
+          "f",
+          "[\"merchant_id\"]",
+          "\"public\".\"merchants\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.payments.payments_merchant_id_fkey",
+    "label": "Add foreign key \"payments_merchant_id_fkey\" on \"payments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "payments_merchant_id_fkey",
+        "table": "payments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"payments_merchant_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "payments_merchant_id_fkey",
+          "public",
+          "\"public\".\"payments\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"payments_merchant_id_fkey\" on \"payments\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"payments_merchant_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"payments\"\nADD CONSTRAINT \"payments_merchant_id_fkey\"\nFOREIGN KEY (\"merchant_id\")\nREFERENCES \"public\".\"merchants\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"payments_merchant_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "payments_merchant_id_fkey",
+          "public",
+          "\"public\".\"payments\"",
+          "f",
+          "[\"merchant_id\"]",
+          "\"public\".\"merchants\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.provider_configs.provider_configs_merchant_id_fkey",
+    "label": "Add foreign key \"provider_configs_merchant_id_fkey\" on \"provider_configs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "provider_configs_merchant_id_fkey",
+        "table": "provider_configs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"provider_configs_merchant_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "provider_configs_merchant_id_fkey",
+          "public",
+          "\"public\".\"provider_configs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"provider_configs_merchant_id_fkey\" on \"provider_configs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"provider_configs_merchant_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"provider_configs\"\nADD CONSTRAINT \"provider_configs_merchant_id_fkey\"\nFOREIGN KEY (\"merchant_id\")\nREFERENCES \"public\".\"merchants\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"provider_configs_merchant_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "provider_configs_merchant_id_fkey",
+          "public",
+          "\"public\".\"provider_configs\"",
+          "f",
+          "[\"merchant_id\"]",
+          "\"public\".\"merchants\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.webhook_deliveries.webhook_deliveries_merchant_id_fkey",
+    "label": "Add foreign key \"webhook_deliveries_merchant_id_fkey\" on \"webhook_deliveries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "webhook_deliveries_merchant_id_fkey",
+        "table": "webhook_deliveries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"webhook_deliveries_merchant_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "webhook_deliveries_merchant_id_fkey",
+          "public",
+          "\"public\".\"webhook_deliveries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"webhook_deliveries_merchant_id_fkey\" on \"webhook_deliveries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"webhook_deliveries_merchant_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"webhook_deliveries\"\nADD CONSTRAINT \"webhook_deliveries_merchant_id_fkey\"\nFOREIGN KEY (\"merchant_id\")\nREFERENCES \"public\".\"merchants\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"webhook_deliveries_merchant_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "webhook_deliveries_merchant_id_fkey",
+          "public",
+          "\"public\".\"webhook_deliveries\"",
+          "f",
+          "[\"merchant_id\"]",
+          "\"public\".\"merchants\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]
