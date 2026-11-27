@@ -1,4 +1,5 @@
 import type { Db, PaymentMetadata, PaymentStatus } from '../../config/db'
+import type { ProviderName } from '../../providers/PaymentProvider'
 
 type NewPayment = {
   id: string
@@ -7,21 +8,28 @@ type NewPayment = {
   currency: string
   metadata: PaymentMetadata
   status: PaymentStatus
+   provider?: ProviderName
 }
 
 type PaymentStatusUpdate = {
   status: PaymentStatus
-  provider?: 'razorpay' | 'stripe'
+  provider?: ProviderName
   providerPaymentId?: string | null
+ 
 }
 
 export const paymentRepo = {
   insert: (db: Db, data: NewPayment) =>
     db.orm.public.Payment.create(data),
 
-  // Optimistic lock: resolve to 0 when another writer changed the row first.
+  // Always scoped by merchant: one merchant can never read another's payment.
+  // Returns null when missing; the service maps that to 404.
+  findByIdAndMerchant: (db: Db, id: string, merchantId: string) =>
+    db.orm.public.Payment.where({ id, merchantId }).first(),
+
+  // Optimistic lock: the updated row, or null when another writer changed it first.
   updateStatus: (db: Db, id: string, expectedVersion: number, data: PaymentStatusUpdate) =>
     db.orm.public.Payment
       .where({ id, version: expectedVersion })
-      .updateAndCount({ ...data, version: expectedVersion + 1 }),
+      .update({ ...data, version: expectedVersion + 1 }),
 }

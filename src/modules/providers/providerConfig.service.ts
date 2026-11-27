@@ -4,12 +4,9 @@ import { decrypt, encrypt, generateKey } from '../../shared/crypto'
 import { httpError } from '../../shared/errors'
 import { ID_PREFIXES, newId } from '../../shared/ids'
 import { providerConfigRepo, type ProviderName } from './providerConfig.repo'
+import type { ProviderCreds } from '../../providers/PaymentProvider'
 
-export type ProviderCredentials = {
-  key_id: string
-  key_secret: string
-  webhook_secret: string
-}
+export type ProviderCredentials = ProviderCreds
 
 const masterKey = () => Buffer.from(env.MASTER_KEY, 'hex') // 32 bytes; env.ts already checks the format
 

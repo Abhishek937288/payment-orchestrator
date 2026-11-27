@@ -49,13 +49,13 @@ Phases 0-9 are the MVP. Phases 10-12 are nice-to-have.
 
 ## Phase 3: Create payment with Razorpay
 
-- [ ] 3.1 `providers/PaymentProvider.ts` interface and `providers/registry.ts`
-- [ ] 3.2 `razorpay/RazorpayAdapter.ts`: `createPayment` (Razorpay order in test mode, `receipt = payment.id`), plus `razorpay/statusMap.ts`
-- [ ] 3.3 `payment.repo.ts`: insert, find by id and merchant, optimistic-lock update
-- [ ] 3.4 `modules/providers/router.ts`: `pickProviders` (active, ordered by priority)
-- [ ] 3.5 `payment.service.createPayment`: insert `created` row, pick provider, decrypt creds, call adapter, update status
-- [ ] 3.6 `POST /v1/payments` (zod: amount int > 0, currency, metadata) and `GET /v1/payments/:id`
-- [ ] 3.7 Timeout (10 s) on provider calls; `502` when the provider fails
+- [x] 3.1 `providers/PaymentProvider.ts` interface and `providers/registry.ts`
+- [x] 3.2 `razorpay/RazorpayAdapter.ts`: `createPayment` (Razorpay order in test mode, `receipt = payment.id`), plus `razorpay/statusMap.ts`
+- [x] 3.3 `payment.repo.ts`: insert, find by id and merchant, optimistic-lock update
+- [x] 3.4 `modules/providers/router.ts`: `pickProviders` (active, ordered by priority)
+- [x] 3.5 `payment.service.createPayment`: insert `created` row, pick provider, decrypt creds, call adapter, update status
+- [x] 3.6 `POST /v1/payments` (zod: amount int > 0, currency, metadata) and `GET /v1/payments/:id`
+- [x] 3.7 Timeout (10 s) on provider calls; `502` when the provider fails
 
 **Done when:** a payment created through the API appears in the Razorpay test dashboard, and `GET` returns it. (No idempotency or Kafka yet.)
 

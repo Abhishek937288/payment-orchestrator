@@ -1,6 +1,7 @@
 import type { Db } from '../../config/db'
+import type { ProviderName } from '../../providers/PaymentProvider'
 
-export type ProviderName = 'razorpay' | 'stripe'
+export type { ProviderName }
 
 type NewProviderConfig = {
   id: string
