@@ -23,7 +23,8 @@
     "db:verify": "prisma db verify",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
-    "contract:emit": "prisma contract emit"
+    "contract:emit": "prisma contract emit",
+    "build": "tsc --noEmit"
   },
   "dependencies": {
     "@prisma/orm-postgres": "^8.0.0-rc.25",

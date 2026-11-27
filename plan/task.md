@@ -7,15 +7,15 @@ Phases 0-9 are the MVP. Phases 10-12 are nice-to-have.
 
 ## Phase 0: Setup and skeleton
 
-- [ ] 0.1 `npm init`, install deps: `express pg kafkajs ioredis zod dotenv pino razorpay node-cron`; dev: `typescript tsx vitest @types/node @types/express @types/pg`
-- [ ] 0.2 `tsconfig.json` (strict), `.gitignore` (`node_modules`, `.env`, `dist`), `package.json` scripts (`api`, `relay`, `ledger`, `webhooks`, `reconciler`, `test`, `build`)
-- [ ] 0.3 `.env.example` with `DATABASE_URL`, `REDIS_URL`, `KAFKA_BROKERS`, `MASTER_KEY`, `PORT`
-- [ ] 0.4 `src/config/env.ts`: load and validate env with zod; fail fast on missing vars
-- [ ] 0.5 `src/config/db.ts` (re-export the Prisma 8 `db` client and `Db` type from `prisma/db.ts`), `redis.ts`, `kafka.ts`
-- [ ] 0.6 `docker-compose.yml` with Kafka only (KRaft single node); create topic `payment-events` (6 partitions) and `payment-events-dlq` (1)
-- [ ] 0.7 `prisma/contract.prisma` with all models from `vision.md` section 6; `prisma contract emit`, then apply to Neon with `prisma db init` (or `prisma migration plan` + `prisma db migrate`)
-- [ ] 0.8 `src/shared/` basics: `logger.ts` (pino with secret redaction), `errors.ts` (`AppError`, `httpError`), `ids.ts`
-- [ ] 0.9 `entrypoints/api.ts` + `api/app.ts` with `GET /health` and the central error handler
+- [x] 0.1 `npm init`, install deps: `express pg kafkajs ioredis zod dotenv pino razorpay node-cron`; dev: `typescript tsx vitest @types/node @types/express @types/pg`
+- [x] 0.2 `tsconfig.json` (strict), `.gitignore` (`node_modules`, `.env`, `dist`), `package.json` scripts (`api`, `relay`, `ledger`, `webhooks`, `reconciler`, `test`, `build`)
+- [x] 0.3 `.env.example` with `DATABASE_URL`, `REDIS_URL`, `KAFKA_BROKERS`, `MASTER_KEY`, `PORT`
+- [x] 0.4 `src/config/env.ts`: load and validate env with zod; fail fast on missing vars
+- [x] 0.5 `src/config/db.ts` (re-export the Prisma 8 `db` client and `Db` type from `prisma/db.ts`), `redis.ts`, `kafka.ts`
+- [x] 0.6 `docker-compose.yml` with Kafka only (KRaft single node); create topic `payment-events` (6 partitions) and `payment-events-dlq` (1)
+- [x] 0.7 `prisma/contract.prisma` with all models from `vision.md` section 6; `prisma contract emit`, then apply to Neon with `prisma db init` (or `prisma migration plan` + `prisma db migrate`)
+- [x] 0.8 `src/shared/` basics: `logger.ts` (pino with secret redaction), `errors.ts` (`AppError`, `httpError`), `ids.ts`
+- [x] 0.9 `entrypoints/api.ts` + `api/app.ts` with `GET /health` and the central error handler
 
 **Done when:** `npm run api` starts, `/health` returns 200, and a script confirms connectivity to Neon, Redis, and Kafka.
 
@@ -23,12 +23,12 @@ Phases 0-9 are the MVP. Phases 10-12 are nice-to-have.
 
 ## Phase 1: Merchants and authentication
 
-- [ ] 1.1 `merchant.repo.ts`: insert, find by API key hash
-- [ ] 1.2 `merchant.service.ts`: generate `sk_live_` + 32 random bytes, store SHA-256 hash, return key once
-- [ ] 1.3 `POST /v1/merchants` with zod validation
-- [ ] 1.4 `api/middleware/auth.ts`: read Bearer key, hash, look up, set `req.merchant`; `401` otherwise
-- [ ] 1.5 A protected test route to prove auth works
-- [ ] 1.6 Unit tests for key generation and hashing
+- [x] 1.1 `merchant.repo.ts`: insert, find by API key hash
+- [x] 1.2 `merchant.service.ts`: generate `sk_live_` + 32 random bytes, store SHA-256 hash, return key once
+- [x] 1.3 `POST /v1/merchants` with zod validation
+- [x] 1.4 `api/middleware/auth.ts`: read Bearer key, hash, look up, set `req.merchant`; `401` otherwise
+- [x] 1.5 A protected test route to prove auth works
+- [x] 1.6 Unit tests for key generation and hashing
 
 **Done when:** creating a merchant returns a key; the protected route returns 200 with the key and 401 without it; the DB stores only the hash.
 
@@ -36,12 +36,12 @@ Phases 0-9 are the MVP. Phases 10-12 are nice-to-have.
 
 ## Phase 2: Encryption and provider configuration
 
-- [ ] 2.1 `shared/crypto.ts`: `encrypt`/`decrypt` (AES-256-GCM, IV + tag + ciphertext, base64), `sha256`, `hmacSha256`, `safeEqual` (timing-safe)
-- [ ] 2.2 Unit tests: round trip, wrong key throws, tampered ciphertext throws, IVs differ for the same plaintext
-- [ ] 2.3 `providerConfig.repo.ts` and `providerConfig.service.ts`: per-merchant data key, wrapped with `MASTER_KEY`; `saveCredentials`, `loadDecryptedCredentials` (memory only)
-- [ ] 2.4 `POST /v1/providers` (provider, credentials, priority)
-- [ ] 2.5 `GET /v1/providers` returning provider, priority, `key_hint`, `is_active` only
-- [ ] 2.6 Confirm logs redact credentials
+- [x] 2.1 `shared/crypto.ts`: `encrypt`/`decrypt` (AES-256-GCM, IV + tag + ciphertext, base64), `sha256`, `hmacSha256`, `safeEqual` (timing-safe)
+- [x] 2.2 Unit tests: round trip, wrong key throws, tampered ciphertext throws, IVs differ for the same plaintext
+- [x] 2.3 `providerConfig.repo.ts` and `providerConfig.service.ts`: per-merchant data key, wrapped with `MASTER_KEY`; `saveCredentials`, `loadDecryptedCredentials` (memory only)
+- [x] 2.4 `POST /v1/providers` (provider, credentials, priority)
+- [x] 2.5 `GET /v1/providers` returning provider, priority, `key_hint`, `is_active` only
+- [x] 2.6 Confirm logs redact credentials
 
 **Done when:** the DB holds only ciphertext, tests pass, and `GET /v1/providers` never exposes a secret.
 
