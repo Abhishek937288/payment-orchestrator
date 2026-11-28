@@ -174,12 +174,18 @@ A crash between publish and update causes a re-publish, which is safe because co
 interface PaymentProvider {
   name: string;
   createPayment(req: CreatePaymentReq, creds: ProviderCreds): Promise<ProviderResult>;
-  capture(providerPaymentId: string, amount: number, creds: ProviderCreds): Promise<ProviderResult>;
-  refund(providerPaymentId: string, amount: number, creds: ProviderCreds): Promise<ProviderResult>;
+  capture(req: CaptureReq, creds: ProviderCreds): Promise<ProviderResult>;
+  refund(req: RefundReq, creds: ProviderCreds): Promise<ProviderResult>; // full refund only
   getStatus(providerRef: string, creds: ProviderCreds): Promise<ProviderResult>;
   verifyAndParseWebhook(rawBody: Buffer, headers: Headers, creds: ProviderCreds): ProviderEvent;
 }
+
+type CaptureReq = { providerPaymentId: string; amount: number; currency: string };
+type RefundReq  = { providerPaymentId: string; amount: number; paymentId: string };
 ```
+
+- `capture` and `refund` must be safe to retry: if the provider already shows the action done, they return success instead of repeating it.
+- Razorpay: we store the order id (`order_...`), but capture and refund need the payment id (`pay_...`), so the adapter looks up the payments under the order first.
 
 - A `registry` maps provider name → adapter instance.
 - Each adapter has a `statusMap` normalizing provider statuses (Razorpay `captured` and Stripe `succeeded` both become `captured`).

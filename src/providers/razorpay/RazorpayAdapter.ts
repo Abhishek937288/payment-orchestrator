@@ -1,7 +1,14 @@
 import Razorpay from 'razorpay'
 import { ProviderError } from '../errors'
-import type { CreatePaymentReq, PaymentProvider, ProviderCreds, ProviderResult } from '../PaymentProvider'
-import { mapOrderStatus } from './statusMap'
+import type {
+  CaptureReq,
+  CreatePaymentReq,
+  PaymentProvider,
+  ProviderCreds,
+  ProviderResult,
+  RefundReq,
+} from '../PaymentProvider'
+import { mapOrderStatus, mapPaymentStatus } from './statusMap'
 
 const MAX_NOTES = 15
 const MAX_NOTE_LEN = 256
@@ -44,12 +51,30 @@ const toProviderError = (err: unknown): ProviderError => {
   return new ProviderError('razorpay', 'unknown', 'Razorpay unreachable')
 }
 
+type RazorpayClient = InstanceType<typeof Razorpay>
+
+// A fresh client per call: no merchant's keys outlive the request or leak to another merchant.
+const newClient = (creds: ProviderCreds): RazorpayClient =>
+  new Razorpay({ key_id: creds.key_id, key_secret: creds.key_secret })
+
+// Only the fields we read; the SDK's full payment object fits this shape.
+type RzpPayment = { id: string; status: string; refund_status?: string | null }
+
+// We store the ORDER id (order_...), but capture/refund need the PAYMENT id (pay_...)
+// the customer created by paying that order. Accepts either kind of reference.
+const listPayments = async (client: RazorpayClient, ref: string): Promise<RzpPayment[]> => {
+  if (ref.startsWith('order_')) {
+    const { items } = await client.orders.fetchPayments(ref)
+    return items
+  }
+  return [await client.payments.fetch(ref)]
+}
+
 export const razorpayAdapter: PaymentProvider = {
   name: 'razorpay',
 
   async createPayment(req: CreatePaymentReq, creds: ProviderCreds): Promise<ProviderResult> {
-    // A fresh client per call: no merchant's keys outlive the request or leak to another merchant.
-    const client = new Razorpay({ key_id: creds.key_id, key_secret: creds.key_secret })
+    const client = newClient(creds)
 
     try {
       const order = await client.orders.create({
@@ -64,6 +89,68 @@ export const razorpayAdapter: PaymentProvider = {
         status: mapOrderStatus(order.status),
         raw: order,
       }
+    } catch (err) {
+      throw toProviderError(err)
+    }
+  },
+
+  async capture(req: CaptureReq, creds: ProviderCreds): Promise<ProviderResult> {
+    const client = newClient(creds)
+
+    try {
+      const payments = await listPayments(client, req.providerPaymentId)
+
+      // Already captured (auto-capture, or a retry after a timeout): success, don't capture twice.
+      const alreadyCaptured = payments.find((p) => p.status === 'captured')
+      if (alreadyCaptured) {
+        return { providerPaymentId: req.providerPaymentId, status: 'captured', raw: alreadyCaptured }
+      }
+
+      const authorized = payments.find((p) => p.status === 'authorized')
+      if (!authorized) {
+        throw new ProviderError('razorpay', 'rejected', 'No authorized payment to capture', 'NOT_AUTHORIZED')
+      }
+
+      const captured = await client.payments.capture(authorized.id, req.amount, req.currency)
+      return {
+        providerPaymentId: req.providerPaymentId, // keep the reference we store (order_...)
+        status: mapPaymentStatus(captured.status),
+        raw: captured,
+      }
+    } catch (err) {
+      throw toProviderError(err)
+    }
+  },
+
+  async refund(req: RefundReq, creds: ProviderCreds): Promise<ProviderResult> {
+    const client = newClient(creds)
+
+    try {
+      const payments = await listPayments(client, req.providerPaymentId)
+
+      // Already fully refunded (retry after a timeout): success, don't refund twice.
+      const alreadyRefunded = payments.find((p) => p.status === 'refunded' || p.refund_status === 'full')
+      if (alreadyRefunded) {
+        return { providerPaymentId: req.providerPaymentId, status: 'refunded', raw: alreadyRefunded }
+      }
+
+      const captured = payments.find((p) => p.status === 'captured')
+      if (!captured) {
+        throw new ProviderError('razorpay', 'rejected', 'No captured payment to refund', 'NOT_CAPTURED')
+      }
+
+      // Full refund: amount explicit (= whole payment) so a mismatch is rejected, not partial.
+      const refund = await client.payments.refund(captured.id, {
+        amount: req.amount,
+        receipt: req.paymentId,
+      })
+
+      // 'pending' and 'processed' both mean Razorpay accepted it; money moves later.
+      if (refund.status === 'failed') {
+        throw new ProviderError('razorpay', 'rejected', 'Razorpay refund failed', 'REFUND_FAILED')
+      }
+
+      return { providerPaymentId: req.providerPaymentId, status: 'refunded', raw: refund }
     } catch (err) {
       throw toProviderError(err)
     }

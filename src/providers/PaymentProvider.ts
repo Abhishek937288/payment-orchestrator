@@ -21,6 +21,18 @@ export type CreatePaymentReq = {
   metadata: Record<string, unknown>
 }
 
+export type CaptureReq = {
+  providerPaymentId: string // what we stored: Razorpay order_... (pay_... also accepted)
+  amount: number // smallest unit; must equal the authorized amount
+  currency: string // ISO 4217, required by Razorpay capture
+}
+
+export type RefundReq = {
+  providerPaymentId: string // what we stored: Razorpay order_... (pay_... also accepted)
+  amount: number // full refund: the whole captured amount, smallest unit
+  paymentId: string // our pay_... id, sent as the refund receipt for traceability
+}
+
 // Normalized result returned by every adapter.
 export type ProviderResult = {
   providerPaymentId: string // Razorpay order_... / Stripe pi_...
@@ -31,7 +43,9 @@ export type ProviderResult = {
 export interface PaymentProvider {
   readonly name: ProviderName
   createPayment(req: CreatePaymentReq, creds: ProviderCreds): Promise<ProviderResult>
-  // Phase 4:      capture(providerPaymentId, amount, creds), refund(providerPaymentId, amount, creds)
+  // Both must be safe to retry: if the provider already shows the action done, return success.
+  capture(req: CaptureReq, creds: ProviderCreds): Promise<ProviderResult>
+  refund(req: RefundReq, creds: ProviderCreds): Promise<ProviderResult> // full refund only
   // Phase 9:      verifyAndParseWebhook(rawBody, headers, creds)
   // Phase 10/11:  getStatus(providerRef, creds)
 }
