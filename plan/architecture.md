@@ -97,6 +97,10 @@ WHERE id=$id AND version=$expected;
 ```
 Zero rows updated means a concurrent change; reload and re-evaluate. Webhook and reconciler updates that would be an illegal transition are ignored and logged (they are usually duplicates or out-of-order).
 
+A provider status that is several legal steps ahead (e.g. `captured` while we still have `created`, because the `authorized` webhook was lost) is walked one legal step at a time (`pathTo` in `stateMachine.ts`), each step with its own outbox event.
+
+**Partial refunds (12.5)**: a partial refund keeps the payment `captured` and increases `amount_refunded`; the refund that brings `amount_refunded` to `amount` moves it to `refunded`. Refunds reserve the amount (version-checked) *before* the provider call and release it on a definite rejection.
+
 ## 5. Create-payment sequence
 
 ```
@@ -148,7 +152,7 @@ Keying by `paymentId` sends all events of one payment to one partition, preservi
 
 **Consumer groups** are independent (`ledger-service`, `webhook-service`), so each receives every event. Scaling a group means starting more instances. Kafka splits partitions among them.
 
-**Event types**: `payment.created`, `payment.authorized`, `payment.captured`, `payment.failed`, `payment.refunded`.
+**Event types**: `payment.created`, `payment.authorized`, `payment.captured`, `payment.failed`, `payment.refunded`, `payment.partially_refunded` (12.5). Refund events carry `data.refundAmount` (the amount of that refund) and `data.amountRefunded` (running total). Events also carry `version` (the payment row version) and, when caused by an API request, `requestId`.
 
 **Delivery guarantee**: at-least-once. Exactly-once is not attempted; consumers are idempotent instead.
 
@@ -175,13 +179,14 @@ interface PaymentProvider {
   name: string;
   createPayment(req: CreatePaymentReq, creds: ProviderCreds): Promise<ProviderResult>;
   capture(req: CaptureReq, creds: ProviderCreds): Promise<ProviderResult>;
-  refund(req: RefundReq, creds: ProviderCreds): Promise<ProviderResult>; // full refund only
-  getStatus(providerRef: string, creds: ProviderCreds): Promise<ProviderResult>;
-  verifyAndParseWebhook(rawBody: Buffer, headers: Headers, creds: ProviderCreds): ProviderEvent;
+  refund(req: RefundReq, creds: ProviderCreds): Promise<ProviderResult>; // full or partial
+  getStatus(ref: ProviderLookup, creds: ProviderCreds): Promise<ProviderResult | null>; // null = definitely absent
+  verifyAndParseWebhook(rawBody: Buffer, headers: WebhookHeaders, creds: ProviderCreds): ProviderWebhookEvent;
 }
 
-type CaptureReq = { providerPaymentId: string; amount: number; currency: string };
-type RefundReq  = { providerPaymentId: string; amount: number; paymentId: string };
+type CaptureReq     = { providerPaymentId: string; amount: number; currency: string };
+type RefundReq      = { providerPaymentId: string; amount: number; paymentId: string; refundKey: string };
+type ProviderLookup = { paymentId: string; providerPaymentId?: string | null; createdAt?: Date };
 ```
 
 - `capture` and `refund` must be safe to retry: if the provider already shows the action done, they return success instead of repeating it.
@@ -193,6 +198,8 @@ type RefundReq  = { providerPaymentId: string; amount: number; paymentId: string
 - Pattern: Adapter (translating APIs) plus Strategy (choosing an implementation at runtime).
 
 **Provider selection**: active providers for the merchant ordered by `priority`. On a **definite failure**, try the next. On a **timeout/unknown**, call `getStatus` with our reference first. Only if the provider confirms no payment exists may we try another. A circuit breaker (Redis counters) skips a provider after N failures within a window.
+
+**Lookups by our reference are eventually consistent.** Razorpay's order list (and its `receipt` filter) and Stripe's search API lag behind writes (Razorpay: minutes, observed in testing). So `getStatus` returns `null` ("definitely not there") only once the payment is older than that provider's index lag; before that it throws `LOOKUP_INCONCLUSIVE`, the create answers `502 provider_unavailable`, and there is **no failover**. That is safe: without a provider reference the merchant never received an order/intent id, so nobody can pay it twice.
 
 ## 10. Credential encryption (envelope)
 
@@ -220,11 +227,11 @@ dataKey    ──AES-256-GCM(MASTER_KEY)──► data_key_enc
 ### Outbound (platform → merchant)
 1. Webhook consumer receives an event, loads the merchant's URL and secret.
 2. Creates a `webhook_deliveries` row (unique per event and merchant).
-3. POSTs the raw JSON body with a 5 s timeout and headers `X-Signature` (HMAC-SHA256 hex) and `X-Event-Id`.
+3. POSTs the raw JSON body with a 5 s timeout and headers `X-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`, `X-Event-Id` and `X-Event-Type`. The timestamp is signed too, so a captured request can't be replayed later (merchants reject `t` older than 5 minutes).
 4. 2xx → `delivered`. Otherwise record the status/error, set `retrying` and `next_retry_at`.
 5. **Retry worker** polls for due rows and re-sends.
 
-Retry schedule: attempts at ~1 min, 5 min, 30 min, 2 h, 6 h, each with random jitter (±20%). After the last attempt: `failed` and a message to the DLQ. Operators can replay a failed delivery, which resets its attempt counter.
+Retry schedule: attempts at ~1 min, 5 min, 30 min, 2 h, 6 h, each with random jitter (±20%). After the last attempt: `failed` and a message to the DLQ. A replay (`POST /v1/webhook-deliveries/:id/replay`) makes one immediate extra attempt: success → `delivered`; a failed replay of a `failed` delivery leaves it `failed` (no new automatic retries).
 
 Merchants must treat delivery as at-least-once and dedupe on `X-Event-Id`.
 
@@ -234,7 +241,10 @@ Runs every few minutes:
 
 ```
 SELECT payments WHERE status IN ('created','authorized') AND updated_at < now() - interval '10 minutes'
-for each: adapter.getStatus(payment.id ref) → if different, apply via state machine (writes outbox)
+for each: adapter.getStatus({ paymentId, providerPaymentId, createdAt })
+  → provider status ahead of ours: walk the legal steps (writes outbox)
+  → provider has no record at all: failed
+  → exists but nobody paid for 24 h: failed (abandoned)
 ```
 
 Covers lost provider webhooks, crashes between provider call and DB update, and provider timeouts.

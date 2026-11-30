@@ -1,4 +1,5 @@
 import pino, { type DestinationStream } from 'pino'
+import { currentRequestId } from './requestContext'
 
 // Field names that must never appear in logs, wherever they sit in a logged object.
 const SECRET_FIELDS = [
@@ -33,6 +34,16 @@ export const REDACT_PATHS = [
 
 // `destination` is for tests; the app logs to stdout.
 export const createLogger = (destination?: DestinationStream) =>
-  pino({ redact: { paths: REDACT_PATHS, censor: '[REDACTED]' } }, destination)
+  pino(
+    {
+      redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
+      // 12.3: every log line written while handling a request carries its request ID.
+      mixin: () => {
+        const requestId = currentRequestId()
+        return requestId ? { requestId } : {}
+      },
+    },
+    destination,
+  )
 
 export const logger = createLogger()

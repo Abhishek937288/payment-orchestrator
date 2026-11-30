@@ -1,0 +1,10 @@
+node_modules
+dashboard
+.env
+.env.*
+!.env.example
+.git
+tests
+migrations
+*.md
+.npmrc

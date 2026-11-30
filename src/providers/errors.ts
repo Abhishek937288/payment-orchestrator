@@ -25,3 +25,13 @@ export class ProviderTimeoutError extends ProviderError {
     this.name = 'ProviderTimeoutError'
   }
 }
+
+// "Not found by our reference" from an eventually-consistent provider search, too soon to
+// trust. Treated like any unknown outcome: never fail over, let the reconciler settle it.
+export const LOOKUP_INCONCLUSIVE = 'LOOKUP_INCONCLUSIVE'
+export const lookupInconclusive = (provider: ProviderName) =>
+  new ProviderError(provider, 'unknown', `${provider} cannot confirm yet whether the payment exists`, LOOKUP_INCONCLUSIVE)
+
+// Absence is only definitive once the payment is older than the provider's index lag.
+export const absenceIsDefinitive = (createdAt: Date | undefined, lagMs: number) =>
+  createdAt !== undefined && Date.now() - createdAt.getTime() > lagMs

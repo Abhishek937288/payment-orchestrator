@@ -7,6 +7,7 @@ import {
   assertTransition,
   canTransition,
   isTerminal,
+  pathTo,
 } from '../../src/modules/payments/stateMachine'
 
 const STATUSES: PaymentStatus[] = ['created', 'authorized', 'captured', 'failed', 'refunded']
@@ -95,5 +96,39 @@ describe('stateMachine', () => {
   it('ALLOWED has an entry for every status and is frozen', () => {
     expect(Object.keys(ALLOWED).sort()).toEqual([...STATUSES].sort())
     expect(Object.isFrozen(ALLOWED)).toBe(true)
+  })
+})
+describe('pathTo', () => {
+  it.each([
+    ['created', 'captured', ['authorized', 'captured']],
+    ['created', 'refunded', ['authorized', 'captured', 'refunded']],
+    ['authorized', 'captured', ['captured']],
+    ['created', 'failed', ['failed']],
+    ['captured', 'captured', []],
+  ] as Array<[PaymentStatus, PaymentStatus, PaymentStatus[]]>)('%s → %s', (from, to, expected) => {
+    expect(pathTo(from, to)).toEqual(expected)
+  })
+
+  it.each([
+    ['refunded', 'captured'],
+    ['failed', 'authorized'],
+    ['captured', 'failed'],
+    ['captured', 'authorized'],
+  ] as Array<[PaymentStatus, PaymentStatus]>)('%s → %s is unreachable', (from, to) => {
+    expect(pathTo(from, to)).toBeNull()
+  })
+
+  it('every step of every path is a legal transition', () => {
+    for (const from of STATUSES) {
+      for (const to of STATUSES) {
+        const path = pathTo(from, to)
+        if (!path) continue
+        let cur = from
+        for (const step of path) {
+          expect(canTransition(cur, step)).toBe(true)
+          cur = step
+        }
+      }
+    }
   })
 })

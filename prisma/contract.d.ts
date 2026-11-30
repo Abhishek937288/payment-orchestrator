@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'3f88bdebd36de34d8eeab530498fcbe53b561f5accd376bcd7b991a52aa254cc'>;
+  StorageHashBase<'11bb768c40cd08db680ab1e3055ec0a841c0e259245d467ecbc92b1b668e3318'>;
 export type ExecutionHash =
   ExecutionHashBase<'7af2b37c295218bc7c54bc9e29d5fdf3de97b35414611bf9e260df8d30c67eaa'>;
 export type ProfileHash =
@@ -440,6 +440,7 @@ export namespace Models {
   };
   export type public_Payment = {
     amount: FieldOutputTypes['public']['Payment']['amount'];
+    amountRefunded: FieldOutputTypes['public']['Payment']['amountRefunded'];
     createdAt: FieldOutputTypes['public']['Payment']['createdAt'];
     currency: FieldOutputTypes['public']['Payment']['currency'];
     id: FieldOutputTypes['public']['Payment']['id'];
@@ -825,6 +826,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/int8';
                   readonly codecId: 'pg/int8@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly amount_refunded: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int8@1', '0'>;
+                  };
                   readonly many: false;
                 };
                 readonly created_at: {
@@ -1502,6 +1513,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
               };
+              readonly amountRefunded: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -1585,6 +1600,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly amount: { readonly column: 'amount' };
+                readonly amountRefunded: { readonly column: 'amount_refunded' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly currency: { readonly column: 'currency' };
                 readonly id: { readonly column: 'id' };

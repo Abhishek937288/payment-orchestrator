@@ -1,14 +1,19 @@
-import { db, type PaymentMetadata, type PaymentStatus } from '../../config/db'
+import { db, type Db, type PaymentMetadata, type PaymentStatus } from '../../config/db'
+import { buildPaymentEvent } from '../../events/eventTypes'
+import { sha256 } from '../../shared/crypto'
 import { ProviderError } from '../../providers/errors'
-import type { ProviderResult } from '../../providers/PaymentProvider'
+import type { ProviderName, ProviderResult } from '../../providers/PaymentProvider'
 import { getProvider } from '../../providers/registry'
+import { withTimeout } from '../../providers/withTimeout'
 import { httpError } from '../../shared/errors'
 import { logger } from '../../shared/logger'
+import { currentRequestId } from '../../shared/requestContext'
+import { outboxRepo } from '../outbox/outbox.repo'
+import { circuitBreaker } from '../providers/circuitBreaker'
 import { providerConfigService } from '../providers/providerConfig.service'
 import { pickProviders } from '../providers/router'
 import { paymentRepo } from './payment.repo'
-import { withTimeout } from '../../providers/withTimeout'
-import { assertTransition, canTransition } from './stateMachine'
+import { assertTransition, canTransition, pathTo } from './stateMachine'
 
 export type CreatePaymentInput = {
   id: string
@@ -18,9 +23,12 @@ export type CreatePaymentInput = {
   metadata: PaymentMetadata
 }
 
+export type PaymentRow = NonNullable<Awaited<ReturnType<typeof paymentRepo.findByIdAndMerchant>>>
+
 export const toPublicPayment = (p: PaymentRow) => ({
   id: p.id,
   amount: Number(p.amount),
+  amount_refunded: Number(p.amountRefunded),
   currency: p.currency,
   status: p.status,
   provider: p.provider,
@@ -30,8 +38,6 @@ export const toPublicPayment = (p: PaymentRow) => ({
   updated_at: p.updatedAt.toISOString(),
 })
 
-type PaymentRow = NonNullable<Awaited<ReturnType<typeof paymentRepo.findByIdAndMerchant>>>
-
 const getPayment = async (merchantId: string, id: string): Promise<PaymentRow> => {
   const payment = await paymentRepo.findByIdAndMerchant(db, id, merchantId)
   // Same 404 whether the id doesn't exist or belongs to another merchant.
@@ -39,8 +45,21 @@ const getPayment = async (merchantId: string, id: string): Promise<PaymentRow> =
   return payment
 }
 
+// Internal reload (webhooks, reconciler, lost races): not merchant-scoped.
+const reload = async (conn: Db, id: string): Promise<PaymentRow> => {
+  const payment = await paymentRepo.findById(conn, id)
+  if (!payment) throw httpError(404, 'payment_not_found', 'Payment not found')
+  return payment
+}
+
+// Run `fn` in the caller's transaction when given one, otherwise in a new one.
+const inTx = <T>(tx: Db | undefined, fn: (tx: Db) => Promise<T>): Promise<T> =>
+  tx ? fn(tx) : db.transaction(fn)
+
 // ---------------------------------------------------------------------------
-// Status transitions (4.3). The ONLY place that changes a payment's status.
+// Status transitions (4.3 + 6.3). The ONLY place that changes a payment's status.
+// Each change and its outbox event commit in ONE transaction: no status change
+// without an event, no event without a status change.
 // ---------------------------------------------------------------------------
 
 const MAX_TRANSITION_ATTEMPTS = 3
@@ -49,24 +68,20 @@ const MAX_TRANSITION_ATTEMPTS = 3
 // soft:   provider/webhook/reconciler, so illegal = stale or duplicate, log and ignore.
 type TransitionMode = 'strict' | 'soft'
 
+type PaymentFields = { provider?: ProviderName; providerPaymentId?: string | null }
+
 type TransitionOptions = {
   mode: TransitionMode
-  source: string // who asked, for logs: 'api.capture', 'createPayment', 'webhook', ...
-  extra?: { providerPaymentId?: string | null }
+  source: string // who asked, for logs: 'api.capture', 'createPayment', 'webhook.razorpay', ...
+  extra?: PaymentFields
+  tx?: Db // run inside the caller's transaction (webhooks: dedupe + change + event atomically)
+  refundAmount?: bigint // 12.5: amount of the refund that completes the balance (API refunds)
 }
 
 export type TransitionResult = {
   applied: boolean // did THIS call change the status?
   payment: PaymentRow // always the current row after the call
 }
-
-type ProviderAction = 'capture' | 'refund'
-
-const ACTION_TARGET: Record<ProviderAction, PaymentStatus> = {
-  capture: 'captured',
-  refund: 'refunded',
-}
-
 
 const transitionStatus = async (
   payment: PaymentRow,
@@ -86,14 +101,35 @@ const transitionStatus = async (
       return { applied: false, payment: current }
     }
 
-    // 2. Compare-and-swap: only succeeds if nobody changed the row since we read it.
-    const updated = await paymentRepo.updateStatus(db, current.id, current.version, {
-      status: to,
-      ...opts.extra,
+    // 2. Compare-and-swap + outbox event, atomically.
+    const from = current.status
+    // Reaching `refunded` means the whole amount is back with the customer. The event
+    // carries the amount returned by THIS step (the rest of the balance, unless the API
+    // refund flow already reserved it and says how much this last refund was).
+    const refundFields =
+      to === 'refunded'
+        ? {
+            amountRefunded: current.amount,
+            refundAmount: opts.refundAmount ?? current.amount - current.amountRefunded,
+          }
+        : null
+    const updated = await inTx(opts.tx, async (tx) => {
+      const row = await paymentRepo.updateStatus(tx, current.id, current.version, {
+        status: to,
+        ...opts.extra,
+        ...(refundFields ? { amountRefunded: refundFields.amountRefunded } : {}),
+      })
+      if (row) {
+        await outboxRepo.insertOutbox(
+          tx,
+          buildPaymentEvent(row, currentRequestId(), refundFields ? { refundAmount: refundFields.refundAmount } : {}),
+        )
+      }
+      return row
     })
     if (updated) {
       logger.info(
-        { paymentId: current.id, from: current.status, to, version: updated.version, source: opts.source },
+        { paymentId: current.id, from, to, version: updated.version, source: opts.source },
         'payment status changed',
       )
       return { applied: true, payment: updated }
@@ -104,7 +140,7 @@ const transitionStatus = async (
       { paymentId: current.id, expectedVersion: current.version, attempt, source: opts.source },
       'optimistic lock conflict, reloading',
     )
-    current = await getPayment(current.merchantId, current.id)
+    current = await reload(opts.tx ?? db, current.id)
   }
 
   throw httpError(409, 'concurrent_update', 'Payment is being updated concurrently; retry the request', {
@@ -112,6 +148,85 @@ const transitionStatus = async (
   })
 }
 
+// Move a payment forward to a status a PROVIDER reports (webhook, reconciler, provider
+// answer), walking every legal intermediate step: `created` + provider says `captured`
+// → created → authorized → captured, one event per step. A target that is behind or
+// unreachable (duplicate / out-of-order report) is ignored and logged.
+const advanceTo = async (
+  payment: PaymentRow,
+  target: PaymentStatus,
+  opts: { source: string; extra?: PaymentFields; tx?: Db },
+): Promise<TransitionResult> => {
+  let current = payment
+  let applied = false
+
+  for (let step = 0; step < 5; step++) {
+    const path = pathTo(current.status, target)
+    if (path === null) {
+      logger.info(
+        { paymentId: current.id, from: current.status, to: target, source: opts.source },
+        'ignored out-of-order provider status',
+      )
+      return { applied, payment: current }
+    }
+    if (path.length === 0) return { applied, payment: current }
+
+    const result = await transitionStatus(current, path[0]!, {
+      mode: 'soft',
+      source: opts.source,
+      extra: step === 0 ? opts.extra : undefined,
+      tx: opts.tx,
+    })
+    applied ||= result.applied
+    current = result.payment
+  }
+  return { applied, payment: current }
+}
+
+// Update non-status fields (provider, provider id) with the version check; no event.
+const setFields = async (payment: PaymentRow, fields: PaymentFields): Promise<PaymentRow> => {
+  let current = payment
+  for (let attempt = 1; attempt <= MAX_TRANSITION_ATTEMPTS; attempt++) {
+    const updated = await paymentRepo.updateStatus(db, current.id, current.version, {
+      status: current.status,
+      ...fields,
+    })
+    if (updated) return updated
+    current = await reload(db, current.id)
+  }
+  return current
+}
+
+// Store a provider's answer about a payment: attach its id, and move the status
+// forward if the provider reports progress.
+const recordProviderAnswer = async (payment: PaymentRow, result: ProviderResult, source: string) => {
+  const extra = { providerPaymentId: result.providerPaymentId }
+  if (result.status === payment.status) return setFields(payment, extra)
+  const { payment: current } = await advanceTo(payment, result.status, { source, extra })
+  return current
+}
+
+// Providers to try: merchant's priority order, minus providers whose circuit is open
+// (unless every provider's circuit is open: then try them all rather than fail outright).
+const providersToTry = async (merchantId: string): Promise<ProviderName[]> => {
+  const all = await pickProviders(merchantId) // throws 422 when none configured
+  const healthy: ProviderName[] = []
+  for (const p of all) {
+    if (await circuitBreaker.isOpen(p)) logger.warn({ provider: p }, 'circuit open, skipping provider')
+    else healthy.push(p)
+  }
+  return healthy.length > 0 ? healthy : all
+}
+
+// ---------------------------------------------------------------------------
+// Capture / refund (4.5). Same flow for both; only the target status differs.
+// ---------------------------------------------------------------------------
+
+type ProviderAction = 'capture'
+
+const ACTION_TARGET: Record<ProviderAction, PaymentStatus> = {
+  capture: 'captured',
+}
 
 const runProviderAction = async (merchantId: string, id: string, action: ProviderAction): Promise<PaymentRow> => {
   const target = ACTION_TARGET[action]
@@ -134,15 +249,15 @@ const runProviderAction = async (merchantId: string, id: string, action: Provide
   const adapter = getProvider(providerName)
   const creds = await providerConfigService.loadDecryptedCredentials(merchantId, providerName)
 
-  // 4. Provider call OUTSIDE any transaction, capped at 10 s.
+  // 4. Provider call OUTSIDE any transaction, capped by the provider timeout.
   let result: ProviderResult
   try {
     const amount = Number(payment.amount) // safe: validated <= MAX_SAFE_INTEGER at creation
-    const call =
-      action === 'capture'
-        ? adapter.capture({ providerPaymentId, amount, currency: payment.currency }, creds)
-        : adapter.refund({ providerPaymentId, amount, paymentId: payment.id }, creds)
-    result = await withTimeout(providerName, call)
+    result = await withTimeout(
+      providerName,
+      adapter.capture({ providerPaymentId, amount, currency: payment.currency.trim() }, creds),
+    )
+    void circuitBreaker.recordSuccess(providerName)
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err
 
@@ -159,6 +274,7 @@ const runProviderAction = async (merchantId: string, id: string, action: Provide
       })
     }
 
+    void circuitBreaker.recordFailure(providerName)
     // Timeout / network / 5xx: it MAY have happened upstream. Leave status as is.
     // Retrying is safe: the adapter checks the provider's state before acting (4.4).
     throw httpError(502, 'provider_unavailable', `Payment provider did not confirm the ${action}; safe to retry`, {
@@ -167,8 +283,8 @@ const runProviderAction = async (merchantId: string, id: string, action: Provide
     })
   }
 
-  // 5. Record the provider's answer. Soft: the request was already validated in step 2,
-  //    and a webhook may have recorded the same fact meanwhile.
+  // 5. Record the provider's answer (status change + outbox event in one transaction).
+  //    Soft: the request was validated in step 2, and a webhook may have recorded it meanwhile.
   const { payment: current } = await transitionStatus(payment, result.status, {
     mode: 'soft',
     source: `api.${action}`,
@@ -176,7 +292,6 @@ const runProviderAction = async (merchantId: string, id: string, action: Provide
 
   // 6. Success = the payment ends in the target state, whoever wrote it.
   if (current.status !== target) {
-    // Money moved at the provider but our row says otherwise: loud log, reconciler settles it.
     logger.error(
       { paymentId: current.id, action, providerStatus: result.status, dbStatus: current.status },
       `provider ${action} succeeded but payment ended in a different state`,
@@ -191,95 +306,240 @@ const runProviderAction = async (merchantId: string, id: string, action: Provide
 }
 
 
+// ---------------------------------------------------------------------------
+// Refunds (4.5 + 12.5): full or partial. "Reserve, then execute":
+//   1. reserve the amount on the row (amount_refunded += x, version-checked), so two
+//      concurrent refunds can never both spend the same balance;
+//   2. call the provider with a refund key unique to this reservation (provider-side
+//      idempotency: a retried call never refunds twice);
+//   3. definite rejection → release the reservation; success → event
+//      (`payment.partially_refunded`, or the `refunded` transition when the balance hits 0).
+// An unknown outcome (timeout) keeps the reservation: the refund may have happened, so
+// that money must not be offered for refund again.
+// ---------------------------------------------------------------------------
+
+// Change amount_refunded by `delta` with the version check, re-validating on conflict.
+const adjustRefunded = async (
+  payment: PaymentRow,
+  delta: bigint,
+  validate: (current: PaymentRow) => void,
+): Promise<{ before: PaymentRow; after: PaymentRow }> => {
+  let current = payment
+  for (let attempt = 1; attempt <= MAX_TRANSITION_ATTEMPTS; attempt++) {
+    validate(current)
+    const after = await paymentRepo.updateStatus(db, current.id, current.version, {
+      status: current.status,
+      amountRefunded: current.amountRefunded + delta,
+    })
+    if (after) return { before: current, after }
+    current = await reload(db, current.id)
+  }
+  throw httpError(409, 'concurrent_update', 'Payment is being updated concurrently; retry the request', {
+    payment_id: payment.id,
+  })
+}
+
+const refundPayment = async (merchantId: string, id: string, requested?: bigint): Promise<PaymentRow> => {
+  const payment = await getPayment(merchantId, id)
+
+  const checkRefundable = (p: PaymentRow, amount: bigint) => {
+    // Only a captured payment can be refunded (refunded / failed / not yet captured → 409).
+    if (p.status !== 'captured') assertTransition(p.status, 'refunded')
+    const remaining = p.amount - p.amountRefunded
+    if (amount <= 0n || amount > remaining) {
+      throw httpError(422, 'refund_exceeds_balance', `Refund amount must be between 1 and ${remaining}`, {
+        payment_id: p.id,
+        amount_refunded: Number(p.amountRefunded),
+        refundable: Number(remaining),
+      })
+    }
+  }
+
+  const amount = requested ?? payment.amount - payment.amountRefunded // default: everything left
+  checkRefundable(payment, amount)
+  if (!payment.provider || !payment.providerPaymentId) {
+    throw httpError(409, 'payment_not_ready', 'Payment has no provider reference yet', { payment_id: payment.id, status: payment.status })
+  }
+  const providerName = payment.provider
+  const providerPaymentId = payment.providerPaymentId
+  const adapter = getProvider(providerName)
+  const creds = await providerConfigService.loadDecryptedCredentials(merchantId, providerName)
+
+  // 1. Reserve.
+  const { before, after: reserved } = await adjustRefunded(payment, amount, (p) => checkRefundable(p, amount))
+  // Unique per reservation slot: same payment + same starting balance = same refund.
+  const refundKey = `rf_${sha256(`${payment.id}:${before.amountRefunded}`).slice(0, 32)}`
+
+  // 2. Provider call, outside any transaction.
+  try {
+    await withTimeout(
+      providerName,
+      adapter.refund({ providerPaymentId, amount: Number(amount), paymentId: payment.id, refundKey }, creds),
+    )
+    void circuitBreaker.recordSuccess(providerName)
+  } catch (err) {
+    if (!(err instanceof ProviderError)) throw err
+    logger.warn(
+      { paymentId: payment.id, provider: providerName, kind: err.kind, code: err.providerCode, amount: Number(amount) },
+      'provider refund failed',
+    )
+    if (err.kind === 'rejected') {
+      // Nothing happened at the provider: give the reservation back.
+      await adjustRefunded(reserved, -amount, () => {}).catch((dbErr: unknown) =>
+        logger.error({ paymentId: payment.id, err: dbErr }, 'could not release refund reservation'),
+      )
+      throw httpError(502, 'provider_error', `Payment provider rejected the refund: ${err.message}`, {
+        payment_id: payment.id,
+        status: payment.status,
+      })
+    }
+    void circuitBreaker.recordFailure(providerName)
+    logger.error({ paymentId: payment.id, amount: Number(amount) }, 'refund outcome unknown: amount stays reserved')
+    throw httpError(502, 'provider_unavailable', 'Payment provider did not confirm the refund; the amount stays reserved', {
+      payment_id: payment.id,
+      status: payment.status,
+    })
+  }
+
+  // 3. Record. Balance used up → the `refunded` transition; otherwise a partial-refund event.
+  if (reserved.amountRefunded === reserved.amount) {
+    const { payment: current } = await transitionStatus(reserved, 'refunded', {
+      mode: 'soft',
+      source: 'api.refund',
+      refundAmount: amount,
+    })
+    return current
+  }
+
+  let current = reserved
+  for (let attempt = 1; attempt <= MAX_TRANSITION_ATTEMPTS; attempt++) {
+    const row = await db.transaction(async (tx) => {
+      // Bump the version (no field change) so the event has its own version number.
+      const r = await paymentRepo.updateStatus(tx, current.id, current.version, { status: current.status })
+      if (r) {
+        await outboxRepo.insertOutbox(
+          tx,
+          buildPaymentEvent(r, currentRequestId(), { type: 'payment.partially_refunded', refundAmount: amount }),
+        )
+      }
+      return r
+    })
+    if (row) {
+      logger.info({ paymentId: row.id, refundAmount: Number(amount), amountRefunded: Number(row.amountRefunded) }, 'partial refund recorded')
+      return row
+    }
+    current = await reload(db, current.id)
+  }
+  return current
+}
+
 export const paymentService = {
   createPayment: async (input: CreatePaymentInput): Promise<PaymentRow> => {
-    // 1. Decide and validate before writing anything (no orphan rows on misconfiguration).
-    const [providerName] = await pickProviders(input.merchantId) // throws 422 when none
-    const adapter = getProvider(providerName)
-    const creds = await providerConfigService.loadDecryptedCredentials(input.merchantId, providerName)
+    // 1. Decide before writing anything (no orphan rows on misconfiguration).
+    const providers = await providersToTry(input.merchantId)
 
-    // 2. Record intent. Provider is stored now so the reconciler knows whom to ask
-    //    if we crash after the provider call but before step 4.
-    const payment = await db.transaction(async (tx) => {
-      const row = await paymentRepo.insert(tx, { ...input, status: 'created', provider: providerName })
-      // TODO Phase 6: insert the payment.created outbox event in this transaction.
+    // 2. Record intent + payment.created event in one transaction. The provider is stored
+    //    now so the reconciler knows whom to ask if we crash after the provider call.
+    let payment = await db.transaction(async (tx) => {
+      const row = await paymentRepo.insert(tx, { ...input, status: 'created', provider: providers[0]! })
+      await outboxRepo.insertOutbox(tx, buildPaymentEvent(row, currentRequestId()))
       return row
     })
 
-    // 3. Call the provider OUTSIDE any transaction, capped at 10 s.
-    let result: ProviderResult
-    try {
-      result = await withTimeout(
-        providerName,
-        adapter.createPayment(
-          {
-            paymentId: payment.id,
-            amount: Number(payment.amount),
-            currency: payment.currency,
-            metadata: input.metadata as Record<string, unknown>,
-          },
-          creds,
-        ),
-      )
-    } catch (err) {
-      // Not a provider error = a bug on our side: leave `created`, let the central handler 500 it.
-      if (!(err instanceof ProviderError)) throw err
+    let lastRejection: ProviderError | undefined
 
-      logger.warn(
-        { paymentId: payment.id, provider: providerName, kind: err.kind, code: err.providerCode },
-        'provider createPayment failed',
-      )
-
-      if (err.kind === 'rejected') {
-        // Definite refusal: nothing exists at the provider, so `failed` is the truth.
-        try {
-          await transitionStatus(payment, 'failed', { mode: 'soft', source: 'createPayment.rejected' })
-        } catch (dbErr) {
-          // Don't mask the provider error; the reconciler can still settle this row.
-          logger.error({ paymentId: payment.id, err: dbErr }, 'could not mark payment failed')
-        }
-        throw httpError(502, 'provider_error', `Payment provider rejected the request: ${err.message}`, {
-          payment_id: payment.id,
-          status: 'failed',
-        })
+    // 3. Try providers in order (10.3 failover).
+    for (const providerName of providers) {
+      if (payment.provider !== providerName) {
+        payment = await setFields(payment, { provider: providerName, providerPaymentId: null })
+        logger.warn({ paymentId: payment.id, provider: providerName }, 'failing over to next provider')
       }
+      const adapter = getProvider(providerName)
+      const creds = await providerConfigService.loadDecryptedCredentials(input.merchantId, providerName)
 
-      // Timeout / network / 5xx: the order MAY exist. Never mark failed (double-charge risk).
-      throw httpError(502, 'provider_unavailable', 'Payment provider did not give a definite answer; payment is pending', {
-        payment_id: payment.id,
-        status: 'created',
-      })
+      try {
+        // Provider call OUTSIDE any transaction, capped by the provider timeout.
+        const result = await withTimeout(
+          providerName,
+          adapter.createPayment(
+            {
+              paymentId: payment.id, // 5.4: our id is the provider-side reference
+              amount: Number(payment.amount),
+              currency: payment.currency.trim(),
+              metadata: input.metadata as Record<string, unknown>,
+            },
+            creds,
+          ),
+        )
+        void circuitBreaker.recordSuccess(providerName)
+        return await recordProviderAnswer(payment, result, 'createPayment')
+      } catch (err) {
+        // Not a provider error = a bug on our side: leave `created`, let the central handler 500 it.
+        if (!(err instanceof ProviderError)) throw err
+
+        logger.warn(
+          { paymentId: payment.id, provider: providerName, kind: err.kind, code: err.providerCode },
+          'provider createPayment failed',
+        )
+
+        if (err.kind === 'rejected') {
+          // Definite refusal: nothing exists at this provider. Try the next one.
+          lastRejection = err
+          continue
+        }
+
+        // Timeout / network / 5xx: the order MAY exist. 10.4: ask THIS provider by our
+        // reference before trying anyone else, or the customer could end up with two.
+        void circuitBreaker.recordFailure(providerName)
+        let found: ProviderResult | null
+        try {
+          found = await withTimeout(
+            providerName,
+            adapter.getStatus({ paymentId: payment.id, createdAt: payment.createdAt }, creds),
+          )
+        } catch (lookupErr) {
+          if (!(lookupErr instanceof ProviderError)) throw lookupErr
+          // No definite answer (lookup timed out, or the provider can't confirm absence yet):
+          // stop here, never fail over. Without a provider reference nobody can pay this
+          // payment anyway; the reconciler settles it later.
+          throw httpError(502, 'provider_unavailable', 'Payment provider did not give a definite answer; payment is pending', {
+            payment_id: payment.id,
+            status: payment.status,
+          })
+        }
+
+        if (found) {
+          logger.info({ paymentId: payment.id, provider: providerName }, 'provider had created the payment despite the timeout')
+          return await recordProviderAnswer(payment, found, 'createPayment.lookup')
+        }
+        // Provider confirms it has nothing: safe to try the next provider.
+      }
     }
 
-    // 4. Store the provider's answer.
-    const extra = { providerPaymentId: result.providerPaymentId }
-
-    if (result.status === payment.status) {
-      // Usual Razorpay case: order is 'created' and we're 'created'. Not a transition,
-      // just attach the provider id (still version-checked).
-      const updated = await paymentRepo.updateStatus(db, payment.id, payment.version, {
-        status: payment.status,
-        ...extra,
-      })
-      // Lost the race (e.g. a webhook moved it first): return the current truth.
-      return updated ?? getPayment(input.merchantId, payment.id)
+    // 4. Every provider refused (or confirmed it has nothing): `failed` is the truth.
+    try {
+      payment = (await advanceTo(payment, 'failed', { source: 'createPayment.exhausted' })).payment
+    } catch (dbErr) {
+      // Don't mask the provider error; the reconciler can still settle this row.
+      logger.error({ paymentId: payment.id, err: dbErr }, 'could not mark payment failed')
     }
-
-    // A real status change: goes through the state machine. Soft, because the
-    // provider is reporting a fact, not the merchant making a request.
-    const { payment: current } = await transitionStatus(payment, result.status, {
-      mode: 'soft',
-      source: 'createPayment',
-      extra,
-    })
-    return current
+    throw httpError(
+      502,
+      'provider_error',
+      `Payment provider rejected the request: ${lastRejection?.message ?? 'no provider could create the payment'}`,
+      { payment_id: payment.id, status: 'failed' },
+    )
   },
 
   capturePayment: (merchantId: string, id: string) => runProviderAction(merchantId, id, 'capture'),
-  refundPayment: (merchantId: string, id: string) => runProviderAction(merchantId, id, 'refund'), // full refund only
+  refundPayment, // full or partial (12.5)
+
+  // 12.2: newest first, keyset cursor.
+  listPayments: (merchantId: string, limit: number, cursor?: { createdAt: Date; id: string }) =>
+    paymentRepo.listByMerchant(db, merchantId, limit, cursor),
 
   getPayment,
+  findById: (id: string, conn: Db = db) => paymentRepo.findById(conn, id),
   transitionStatus,
+  advanceTo,
 }
-
-

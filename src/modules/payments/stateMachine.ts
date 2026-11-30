@@ -34,3 +34,24 @@ export function assertTransition(from: PaymentStatus, to: PaymentStatus): void {
 export function isTerminal(status: PaymentStatus): boolean {
   return ALLOWED[status].length === 0
 }
+// Shortest chain of LEGAL moves from `from` to `to` (excluding `from`).
+// [] when already there, null when `to` is unreachable (backwards or out of a terminal state).
+// Used by webhooks / reconciler: a provider reporting `captured` for a payment we still
+// have as `created` (its `authorized` webhook was lost) walks created → authorized → captured,
+// so every step is a legal transition with its own event, instead of being rejected.
+export function pathTo(from: PaymentStatus, to: PaymentStatus): PaymentStatus[] | null {
+  if (from === to) return []
+  const queue: PaymentStatus[][] = [[from]]
+  const seen = new Set<PaymentStatus>([from])
+  while (queue.length > 0) {
+    const path = queue.shift()!
+    for (const next of ALLOWED[path[path.length - 1]!]) {
+      if (seen.has(next)) continue
+      const extended = [...path, next]
+      if (next === to) return extended.slice(1)
+      seen.add(next)
+      queue.push(extended)
+    }
+  }
+  return null
+}

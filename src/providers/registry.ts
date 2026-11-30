@@ -1,13 +1,14 @@
 import { httpError } from '../shared/errors'
 import type { PaymentProvider, ProviderName } from './PaymentProvider'
 import { razorpayAdapter } from './razorpay/RazorpayAdapter'
+import { stripeAdapter } from './stripe/StripeAdapter'
 
 // Name → adapter instance. Adapters are stateless (creds arrive with each call),
 // so one instance safely serves every merchant.
 // Partial: 'stripe' is a valid DB enum value before its adapter exists (Phase 10).
 const providers: Partial<Record<ProviderName, PaymentProvider>> = {
   razorpay: razorpayAdapter,
-  // stripe: stripeAdapter,       ← added in Phase 10
+  stripe: stripeAdapter, // Phase 10
 }
 
 export const getProvider = (name: ProviderName): PaymentProvider => {

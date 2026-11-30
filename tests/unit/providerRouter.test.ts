@@ -15,13 +15,13 @@ describe('selectProviders', () => {
     expect(selectProviders([{ provider: 'razorpay', priority: 1, isActive: false }])).toEqual([])
   })
 
-  it('drops providers without an adapter (stripe until Phase 10)', () => {
+  it('keeps both providers once both adapters exist (Phase 10), ordered by priority', () => {
     expect(
       selectProviders([
         { provider: 'stripe', priority: 1, isActive: true },
         { provider: 'razorpay', priority: 5, isActive: true },
       ]),
-    ).toEqual(['razorpay'])
+    ).toEqual(['stripe', 'razorpay'])
   })
 
   it('returns an empty list when nothing is configured', () => {

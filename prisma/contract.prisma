@@ -71,6 +71,7 @@ model Payment {
   merchantId        String                           @map("merchant_id")
   merchant          Merchant                         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   amount            BigInt
+  amountRefunded    BigInt                           @default(0) @map("amount_refunded")
   currency          String(storage: char, length: 3)
   status            PaymentStatus
   provider          ProviderName?

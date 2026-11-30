@@ -1,13 +1,13 @@
 import { db } from '../config/db'
 import { createProducer } from '../config/kafka'
 import { logger } from '../shared/logger'
-import { startOutboxRelay } from '../workers/outboxRelay.worker'
+import { DEFAULT_RELAY_OPTIONS, startOutboxRelay } from '../workers/outboxRelay.worker'
 
 const producer = createProducer()
 await producer.connect()
 
-const stop = startOutboxRelay(producer)
-logger.info('relay started')
+const stop = startOutboxRelay(producer, DEFAULT_RELAY_OPTIONS)
+logger.info(DEFAULT_RELAY_OPTIONS, 'relay started')
 
 let shuttingDown = false
 
@@ -15,7 +15,7 @@ const shutdown = async () => {
   if (shuttingDown) return
   shuttingDown = true
 
-  stop()
+  await stop() // finish the in-flight round so its rows are marked published
   await producer.disconnect()
   await db.close()
   logger.info('relay stopped')

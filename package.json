@@ -14,7 +14,7 @@
     "reconciler": "tsx watch --env-file=.env src/entrypoints/reconciler.ts",
     "check": "tsx --env-file=.env scripts/checkConnections.ts",
     "topics": "tsx --env-file=.env scripts/createTopics.ts",
-    "fake-merchant": "tsx scripts/fakeMerchantServer.ts",
+    "fake-merchant": "tsx --env-file=.env scripts/fakeMerchantServer.ts",
     "db:emit": "prisma contract emit",
     "db:init": "prisma db init",
     "db:migrate": "prisma db migrate",
@@ -22,9 +22,12 @@
     "db:update": "prisma db update",
     "db:verify": "prisma db verify",
     "typecheck": "tsc --noEmit",
-    "test": "vitest",
+    "test": "vitest run",
     "contract:emit": "prisma contract emit",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "demo": "tsx --env-file=.env scripts/demo.ts",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration --no-file-parallelism"
   },
   "dependencies": {
     "@prisma/orm-postgres": "^8.0.0-rc.25",
@@ -36,6 +39,7 @@
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "razorpay": "^2.9.8",
+    "stripe": "^23.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

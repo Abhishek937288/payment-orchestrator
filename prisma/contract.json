@@ -609,6 +609,13 @@
                   "kind": "scalar"
                 }
               },
+              "amountRefunded": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -738,6 +745,9 @@
               "fields": {
                 "amount": {
                   "column": "amount"
+                },
+                "amountRefunded": {
+                  "column": "amount_refunded"
                 },
                 "createdAt": {
                   "column": "created_at"
@@ -1516,6 +1526,15 @@
                   "dataType": "pg/int8",
                   "nullable": false
                 },
+                "amount_refunded": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "default": {
+                    "kind": "literal",
+                    "value": "0"
+                  },
+                  "nullable": false
+                },
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -1993,7 +2012,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "3f88bdebd36de34d8eeab530498fcbe53b561f5accd376bcd7b991a52aa254cc"
+    "storageHash": "11bb768c40cd08db680ab1e3055ec0a841c0e259245d467ecbc92b1b668e3318"
   },
   "execution": {
     "executionHash": "7af2b37c295218bc7c54bc9e29d5fdf3de97b35414611bf9e260df8d30c67eaa",

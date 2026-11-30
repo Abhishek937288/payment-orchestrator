@@ -1,7 +1,7 @@
 // 4.6: concurrent updates on one payment, so exactly one wins.
 // Runs against the real DB (DATABASE_URL from .env). No provider calls.
 import 'dotenv/config'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { db } from '../../src/config/db'
 import { merchantRepo } from '../../src/modules/merchants/merchant.repo'
 import { paymentRepo } from '../../src/modules/payments/payment.repo'
@@ -9,8 +9,6 @@ import { paymentService } from '../../src/modules/payments/payment.service'
 import { AppError } from '../../src/shared/errors'
 import { ID_PREFIXES, newId } from '../../src/shared/ids'
 
-// Remote DB: round trips are slow, and test 5 fires 10 writers.
-vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const merchantId = newId(ID_PREFIXES.merchant)
 const createdPaymentIds: string[] = []

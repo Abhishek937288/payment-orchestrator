@@ -1,0 +1,72 @@
+[
+  {
+    "id": "column.public.payments.amount_refunded",
+    "label": "Add column \"amount_refunded\" to \"payments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "amount_refunded",
+        "table": "payments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"amount_refunded\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "payments",
+          "amount_refunded"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"amount_refunded\" on \"payments\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"amount_refunded\"",
+        "sql": "ALTER TABLE \"public\".\"payments\" ADD COLUMN \"amount_refunded\" int8 DEFAULT '0'::int8 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"amount_refunded\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "payments",
+          "amount_refunded"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"amount_refunded\" on \"payments\""
+        }
+      },
+      {
+        "description": "verify column \"amount_refunded\" has type \"bigint\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "payments",
+          "amount_refunded",
+          "bigint"
+        ]
+      },
+      {
+        "description": "verify column \"amount_refunded\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "payments",
+          "amount_refunded",
+          "NO"
+        ]
+      }
+    ]
+  }
+]
