@@ -16,4 +16,6 @@ COPY scripts ./scripts
 
 USER node
 EXPOSE 3000
-CMD ["node", "--import", "tsx", "src/entrypoints/api.ts"]
+# Default: API + all workers in one process (hosted deploys). Compose overrides it per service;
+# RUN_WORKERS=false runs the API alone.
+CMD ["node", "--import", "tsx", "src/entrypoints/all.ts"]
