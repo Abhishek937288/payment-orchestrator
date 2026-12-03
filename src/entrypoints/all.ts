@@ -11,7 +11,11 @@ import { startAllWorkers } from '../workers/startAll'
 const server = buildApp().listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'api listening')
 })
-const stopWorkers = await startAllWorkers()
+// RUN_WORKERS=false: API only (e.g. before a Kafka cluster is configured). Status changes
+// still write outbox rows; they are published once workers run.
+const workersEnabled = process.env['RUN_WORKERS'] !== 'false'
+const stopWorkers = workersEnabled ? await startAllWorkers() : async () => {}
+if (!workersEnabled) logger.warn('RUN_WORKERS=false: workers not started, events wait in the outbox')
 
 let shuttingDown = false
 const shutdown = async () => {
