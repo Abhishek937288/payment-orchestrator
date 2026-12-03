@@ -71,6 +71,19 @@ npm run reconciler   # fixes payments whose provider webhook was lost
 
 Or everything in containers: `docker compose --profile app up -d --build` (API on :3001).
 
+`npm run all` runs the API and every worker in one process (what the hosted deploy uses); `npm run workers` runs just the four workers in one process.
+
+## Deploy (Render + Vercel)
+
+| Part | Where | How |
+|---|---|---|
+| Postgres | Neon (already) | run `npx prisma db migrate` locally against it before deploying |
+| Kafka | managed (Redpanda Cloud / Confluent / Aiven) | SASL over TLS: `KAFKA_SSL`, `KAFKA_SASL_*`; topics are created at startup |
+| API + workers, Redis | Render, [render.yaml](render.yaml) | New → Blueprint → this repo; fill in the secret env vars |
+| Dashboard | Vercel | Root directory `dashboard`, env `ORCHESTRATOR_API_URL=https://<render service>.onrender.com` |
+
+On Render's free plan the API and workers share one web service (`src/entrypoints/all.ts`) that sleeps when idle; events wait in the outbox and go out on wake. For always-on workers, switch to `api.ts` + the commented `workers.ts` background worker in `render.yaml`. Provider webhooks then point at `https://<render service>.onrender.com/webhooks/<provider>/<merchant id>` — no ngrok needed.
+
 ### Demo
 
 ```bash

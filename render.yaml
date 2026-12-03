@@ -1,0 +1,64 @@
+# Render Blueprint: New → Blueprint → pick this repo.
+#
+# Free setup (default): ONE web service runs the API and every worker (src/entrypoints/all.ts).
+# Free web services sleep after ~15 min without traffic; workers pause with it and catch up
+# on wake (outbox + reconciler), so events are delayed, never lost.
+#
+# Always-on setup (paid): change the web service's dockerCommand to src/entrypoints/api.ts and
+# uncomment the background worker below (src/entrypoints/workers.ts).
+#
+# Postgres stays on Neon and Kafka is a managed cluster (Render has no Kafka): fill in the
+# `sync: false` values in the Render dashboard when the Blueprint is created.
+
+services:
+  - type: web
+    name: payment-orchestrator-api
+    runtime: docker
+    plan: free
+    region: ohio # next to Neon us-east-2
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: node --import tsx src/entrypoints/all.ts
+    healthCheckPath: /health
+    envVars: &appEnv
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: MASTER_KEY
+        sync: false
+      - key: KAFKA_BROKERS
+        sync: false
+      - key: KAFKA_SSL
+        value: "true"
+      - key: KAFKA_SASL_MECHANISM
+        sync: false # plain | scram-sha-256 | scram-sha-512
+      - key: KAFKA_SASL_USERNAME
+        sync: false
+      - key: KAFKA_SASL_PASSWORD
+        sync: false
+      - key: KAFKA_REPLICATION_FACTOR
+        value: "3"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: payment-orchestrator-redis
+          property: connectionString
+
+  # - type: worker
+  #   name: payment-orchestrator-workers
+  #   runtime: docker
+  #   plan: starter
+  #   region: ohio
+  #   dockerfilePath: ./Dockerfile
+  #   dockerContext: .
+  #   dockerCommand: node --import tsx src/entrypoints/workers.ts
+  #   envVars: *appEnv
+
+  # Rate limits + circuit breaker only; losing it is harmless (Postgres is the source of truth).
+  - type: keyvalue
+    name: payment-orchestrator-redis
+    plan: free
+    region: ohio
+    ipAllowList: [] # only reachable from this Render account's services
+    maxmemoryPolicy: allkeys-lru
